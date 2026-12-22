@@ -1,82 +1,85 @@
-PHAN TICH & THIET KE - HE THONG XEP HANG SHOP NOI BAT (SellerRanking)
+# Phân tích và thiết kế bảng xếp hạng shop
 
-1. PHAN TICH INPUT / OUTPUT
-Quy uoc chung: moi ma dau vao qua code = normalize(code) truoc khi kiem tra, tra cuu hoac in thong bao.
-Diem hop le: int hoac float (khong phai bool), huu han, 0.0 <= rating <= 5.0.
+## 1. Đầu vào và đầu ra
 
-- add(code, rating) -> str
-  + Thuong: "Da them <CODE>: <rating> sao"
-  + Bay 1 (ma sai): "Ma khong hop le: <CODE>"
-  + Bay 3 (diem ngoai [0, 5]): "Diem khong hop le: <rating>"
-  + Trung ma: "Shop da co: <CODE>"
+Mọi mã đều qua `normalize` để bỏ khoảng trắng hai đầu và chuyển thành chữ hoa. Điểm hợp lệ thuộc đoạn [0, 5].
 
-- update(code, rating) -> str
-  + Kiem tra diem TRUOC, roi moi tra shop.
-  + Thuong: "Da cap nhat <CODE>: <old> -> <new> sao"
-  + Bay 3 (diem ngoai [0, 5]): "Diem khong hop le: <rating>"
-  + Khong co: "Khong co shop <CODE>"
+| Phương thức | Đầu vào | Kết quả hợp lệ | Trường hợp đặc biệt |
+|---|---|---|---|
+| add | code (str), rating (int hoặc float) | Chuỗi `Đã thêm SL101: 4.6 sao` | Lần lượt kiểm tra mã, điểm và trùng mã. Trả về `Mã không hợp lệ: SL10`, `Điểm không hợp lệ: -1` hoặc `Shop đã có: SL101`. Bảng giữ nguyên khi lỗi. |
+| update | code (str), rating (int hoặc float) | Chuỗi `Đã cập nhật SL105: 3.8 -> 4.95 sao`. Số shop giữ nguyên. | Ưu tiên `Điểm không hợp lệ: 7` trước `Không có shop SL999`. Cả hai lỗi đều giữ nguyên bảng. |
+| top | k (int) | list[str] gồm tối đa k dòng như `1. SL102 4.9 sao` | Bảng rỗng hoặc k ≤ 0 trả về []. Nếu k > n thì lấy cả bảng. Cùng điểm thì mã nhỏ hơn đứng trước. |
+| rank_of | code (str) | Chuỗi `SL103 đứng thứ 2/4`, hạng tính từ 1 | Mã chưa có hoặc sai định dạng trả về thông báo như `Không có shop SL777`. |
 
-- top(k) -> list[str]
-  + Thuong: toi da k dong dang "<hang>. <CODE> <rating> sao"
-  + k <= 0: []
-  + k > n: toan bo n dong
+## 2. Dữ liệu và quy tắc so sánh
 
-- rank_of(code) -> str
-  + Thuong: "<CODE> dung thu <rank>/<n>"
-  + Khong co / ma sai: "Khong co shop <CODE>"
+Danh sách `codes` lưu mỗi mã đúng một lần theo thứ hạng. Từ điển `ratings` ánh xạ mã sang điểm để tra điểm và phát hiện trùng mã trong O(1) trung bình. Khi hai shop bằng điểm, dùng thứ tự chuỗi của mã để phân hạng.
 
-2. THIET KE CAU TRUC DU LIEU & HAM SO SANH
-- _board: list[tuple[float, str]] — danh sach da xep giam dan theo quy tac xep hang.
-- _ratings: dict[str, float] — anh xa code -> rating de kiem tra ton tai va lay diem cu trong O(1).
+```text
+đứng_trước(a, b):
+    nếu a.điểm khác b.điểm:
+        trả về a.điểm > b.điểm
+    trả về a.mã < b.mã
+```
 
-Ham so sanh _comes_before(a, b):
-- Loi: cap a = (rating_a, code_a) dung truoc b = (rating_b, code_b) neu rating_a > rating_b;
-  neu rating_a == rating_b thi code_a < code_b (so sanh chuoi).
-- Ma gia:
-  FUNCTION comes_before(a, b):
-      IF a.rating != b.rating:
-          RETURN a.rating > b.rating
-      RETURN a.code < b.code
+## 3. Cập nhật điểm
 
-3. GIAI THUAT update(code, rating) & LUU DO
-B1. norm_code = normalize(code)
-B2. Neu rating khong hop le -> tra ve "Diem khong hop le: <rating>"
-B3. Neu norm_code khong co trong _ratings -> tra ve "Khong co shop <norm_code>"
-B4. Lay old_rating = _ratings[norm_code], go (old_rating, norm_code) khoi _board (dich trai cac phan tu sau)
-B5. Cap nhat _ratings[norm_code] = float(rating)
-B6. Chen (float(rating), norm_code) vao _board bang 1 luot Insertion sort (noi rong cuoi, dich phai theo _comes_before)
-B7. Tra ve "Da cap nhat <norm_code>: <old_rating> -> <rating> sao"
+1. **B1.** Chuẩn hóa mã và kiểm tra điểm. Nếu điểm ngoài đoạn [0, 5], trả về lỗi.
+2. **B2.** Tra mã trong từ điển. Nếu thiếu, trả về thông báo không có shop.
+3. **B3.** Lưu điểm cũ rồi bỏ mã khỏi danh sách. Các shop còn lại vẫn đúng thứ tự. Nếu bỏ qua bước này, lần chèn tiếp theo sẽ tạo hai hạng cho cùng một shop.
+4. **B4.** Ghi điểm mới và thêm một ô cuối danh sách. Dịch từng mã đứng sau shop mới về bên phải, bắt đầu từ cuối bảng.
+5. **B5.** Ghi mã vào ô trống và trả thông báo gồm điểm cũ và mới.
 
-Luu do (plaintext):
-[Bat dau] -> [B1: chuan hoa code] -> [B2: rating hop le?]
-  --Khong--> [Tra ve Diem khong hop le]
-  --Co-----> [B3: co trong _ratings?]
-               --Khong--> [Tra ve Khong co shop]
-               --Co-----> [B4: go muc cu] -> [B5: doi _ratings] -> [B6: chen 1 luot Insertion sort] -> [B7: tra ve]
+```mermaid
+flowchart TD
+    A[Chuẩn hóa mã] --> B{Điểm hợp lệ?}
+    B -- Không --> C[Trả lỗi điểm]
+    B -- Có --> D{Đã có mã?}
+    D -- Không --> E[Trả thông báo thiếu shop]
+    D -- Có --> F[Lưu điểm cũ và bỏ mã khỏi bảng]
+    F --> G[Ghi điểm mới và tạo ô cuối]
+    G --> H{Còn mã bên trái cần dịch?}
+    H -- Có --> I[Dịch mã sang phải và lùi một ô]
+    I --> H
+    H -- Không --> J[Ghi mã và trả thông báo cập nhật]
+```
 
-Vi sao phai go truoc khi chen lai?
-- Tranh trung lap (Bay 4): shop khong bi xuat hien 2 lan, giu nguyen tong so shop n.
-- Giu bat bien dich chuyen: chi xu ly n - 1 phan tu con lai, khong bi vuong muc cu khi diem nhay tu cuoi len dau hoac nguoc lai.
+## 4. Chạy tay bảy lệnh add
 
-4. CHAY TAY 7 LENH add CUA KICH BAN
-1. add("SL101", 4.6)   -> Da them SL101: 4.6 sao | [(4.6, "SL101")]
-2. add("SL102", 4.9)   -> Da them SL102: 4.9 sao | [(4.9, "SL102"), (4.6, "SL101")]
-3. add(" sl103 ", 4.6)-> Da them SL103: 4.6 sao | [(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103")]
-4. add("SL1A4", 4.0)   -> Ma khong hop le: SL1A4 | khong doi
-5. add("SL104", 5.3)   -> Diem khong hop le: 5.3 | khong doi
-6. add("SL101", 3.0)   -> Shop da co: SL101 | khong doi
-7. add("SL105", 3.8)   -> Da them SL105: 3.8 sao | [(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103"), (3.8, "SL105")]
+Trong cột cuối, mỗi số là phần sau tiền tố SL, theo thứ tự từ hạng nhất.
 
-5. BO DU LIEU THU (PHU DU 5 BAY)
-- Bay 1: add(" sl10 ", 4.0) -> ky vong: "Ma khong hop le: SL10" | thuc te: khop
-- Bay 2: add SL109, SL101, SL105 cung 4.6 -> ky vong: SL101, SL105, SL109 | thuc te: khop
-- Bay 3: add("SL200", -0.1), update("SL101", 7) -> ky vong: "Diem khong hop le: ..." | thuc te: khop
-- Bay 4: update("SL105", 4.95) -> ky vong: SL105 dung thu 1/4, khong trung | thuc te: khop
-- Bay 5: 1.000 shop + 2.000 update -> ky vong: < 3s, dung thu tu | thuc te: khop
+| Lệnh | Thông báo | Bảng sau lệnh |
+|---|---|---|
+| add("SL101", 4.6) | Đã thêm SL101: 4.6 sao | 101 |
+| add("SL102", 4.9) | Đã thêm SL102: 4.9 sao | 102, 101 |
+| add(" sl103 ", 4.6) | Đã thêm SL103: 4.6 sao | 102, 101, 103 |
+| add("SL1A4", 4.0) | Mã không hợp lệ: SL1A4 | 102, 101, 103 |
+| add("SL104", 5.3) | Điểm không hợp lệ: 5.3 | 102, 101, 103 |
+| add("SL101", 3.0) | Shop đã có: SL101 | 102, 101, 103 |
+| add("SL105", 3.8) | Đã thêm SL105: 3.8 sao | 102, 101, 103, 105 |
 
-6. DO PHUC TAP (theo so shop n)
-- add: thoi gian O(n), bo nho phu O(1) (tra dict O(1), dich chen tren _board O(n))
-- update: thoi gian O(n), bo nho phu O(1) (go + dich chen tren _board O(n))
-- top(k): thoi gian O(min(k, n)), bo nho phu O(k)
-- rank_of: thoi gian O(n), bo nho phu O(1)
-So voi xep lai ca bang bang Insertion sort sau moi update (O(n^2) moi lan): giu _board da xep va chen 1 luot giam chi phi quet toan bo bang.
+## 5. Bộ dữ liệu thử
+
+| Đầu vào | Mong đợi | Kết quả chạy thật |
+|---|---|---|
+| Đã có SL101, thêm " sl101 " | Shop đã có: SL101 | Shop đã có: SL101 |
+| Thêm SL1A4 với 4.0 | Mã không hợp lệ: SL1A4 | Mã không hợp lệ: SL1A4 |
+| Thêm SL109, SL101, SL105 cùng 4.6 | 101, 105, 109 | 101, 105, 109 |
+| Thêm SL105 với -1 | Điểm không hợp lệ: -1 | Điểm không hợp lệ: -1 |
+| Cập nhật SL101 thành 7 | Điểm không hợp lệ: 7 | Điểm không hợp lệ: 7 |
+| Trong bảng mẫu, tăng SL105 lên 4.95 | SL105 đứng thứ 1/4 | SL105 đứng thứ 1/4 |
+| Bảng mẫu sau cập nhật, gọi top(0) và đếm top(10) | [] và 4 | [] và 4 |
+| 1.000 shop, 2.000 cập nhật, seed 9 | Dưới 3 giây, đúng top 5 và đủ 1.000 shop | Đạt cả ba điều kiện, pytest đo 0,59 giây cho ca thử |
+
+## 6. Độ phức tạp
+
+Gọi n là số shop và m là số dòng thực trả về. Giả sử mã có độ dài cố định và tra từ điển mất O(1) trung bình. Hai cấu trúc lưu bảng chiếm O(n).
+
+| Phương thức | Thời gian | Bộ nhớ phụ | Lý do |
+|---|---|---|---|
+| add | O(n) | O(1) | Dịch tối đa n mã khi chèn đầu bảng. |
+| update | O(n) | O(1) | Tìm, xóa và chèn lại đều tốn tối đa O(n). |
+| top | O(m + 1) | O(1) ngoài O(m) kết quả | Chỉ duyệt các hạng cần in. |
+| rank_of | O(n) | O(1) | Tìm chỉ số mã trong danh sách. |
+
+Insertion sort trên bảng bất kỳ có thể mất O(n²). Khi chỉ một điểm thay đổi, số cặp sai thứ tự tối đa là n − 1 nên chạy lại Insertion sort cũng chỉ mất O(n), nhưng vẫn phải xét toàn bộ các lượt chèn. Cách trên chỉ chèn lại shop vừa đổi điểm.
