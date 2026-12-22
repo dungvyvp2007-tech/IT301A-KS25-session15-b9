@@ -1,39 +1,82 @@
-# PHÂN TÍCH & THIẾT KẾ — HỆ THỐNG XẾP HẠNG SHOP NỔI BẬT
+PHAN TICH & THIET KE - HE THONG XEP HANG SHOP NOI BAT (SellerRanking)
 
-## 1. Phân tích Input / Output
+1. PHAN TICH INPUT / OUTPUT
+Quy uoc chung: moi ma dau vao qua code = normalize(code) truoc khi kiem tra, tra cuu hoac in thong bao.
+Diem hop le: int hoac float (khong phai bool), huu han, 0.0 <= rating <= 5.0.
 
-Quy ước chuẩn hóa: mọi mã đầu vào đều đi qua `code = normalize(code)` trước khi kiểm tra, tra cứu hoặc in thông báo. Điểm hợp lệ là số hữu hạn (`int` hoặc `float`, không phải `bool`, `NaN`, `±inf`) thỏa mãn `0.0 <= rating <= 5.0`.
+- add(code, rating) -> str
+  + Thuong: "Da them <CODE>: <rating> sao"
+  + Bay 1 (ma sai): "Ma khong hop le: <CODE>"
+  + Bay 3 (diem ngoai [0, 5]): "Diem khong hop le: <rating>"
+  + Trung ma: "Shop da co: <CODE>"
 
-| Phương thức | Input (kiểu) | Output bình thường | Output khi gặp bẫy / lỗi |
-| :--- | :--- | :--- | :--- |
-| `add(code, rating)` | `code: str`, `rating: float \| int` | In & trả về `"Đã thêm <CODE>: <rating> sao"` | - Bẫy 1 (mã sai): `"Mã không hợp lệ: <CODE>"`<br>- Bẫy 3 (điểm ngoài `[0, 5]`): `"Điểm không hợp lệ: <rating>"`<br>- Trùng mã: `"Shop đã có: <CODE>"` |
-| `update(code, rating)` | `code: str`, `rating: float \| int` | In & trả về `"Đã cập nhật <CODE>: <old> -> <new> sao"` | - Bẫy 3 (điểm ngoài `[0, 5]`, kiểm tra **trước**): `"Điểm không hợp lệ: <rating>"`<br>- Không tồn tại: `"Không có shop <CODE>"` |
-| `top(k)` | `k: int` | `list[str]` tối đa `k` dòng dạng `"<hang>. <CODE> <rating> sao"` | - `k <= 0`: `[]`<br>- `k > n`: trả về toàn bộ `n` dòng |
-| `rank_of(code)` | `code: str` | `"<CODE> đứng thứ <rank>/<n>"` | - Bẫy 1 / không có shop: `"Không có shop <CODE>"` |
+- update(code, rating) -> str
+  + Kiem tra diem TRUOC, roi moi tra shop.
+  + Thuong: "Da cap nhat <CODE>: <old> -> <new> sao"
+  + Bay 3 (diem ngoai [0, 5]): "Diem khong hop le: <rating>"
+  + Khong co: "Khong co shop <CODE>"
 
----
+- top(k) -> list[str]
+  + Thuong: toi da k dong dang "<hang>. <CODE> <rating> sao"
+  + k <= 0: []
+  + k > n: toan bo n dong
 
-## 2. Thiết kế cấu trúc dữ liệu & hàm so sánh
+- rank_of(code) -> str
+  + Thuong: "<CODE> dung thu <rank>/<n>"
+  + Khong co / ma sai: "Khong co shop <CODE>"
 
-### Cấu trúc lưu trữ
-- `board: list[tuple[float, str]]` — danh sách đã xếp giảm dần theo quy tắc xếp hạng (bất biến: luôn đúng thứ tự sau mỗi thao tác).
-- `ratings: dict[str, float]` — ánh xạ `code -> rating` để kiểm tra "shop đã có" và lấy điểm cũ trong $O(1)$ mà không cần quét toàn bộ `board`.
+2. THIET KE CAU TRUC DU LIEU & HAM SO SANH
+- _board: list[tuple[float, str]] — danh sach da xep giam dan theo quy tac xep hang.
+- _ratings: dict[str, float] — anh xa code -> rating de kiem tra ton tai va lay diem cu trong O(1).
 
-### Hàm so sánh `comes_before(a, b)`
-- **Bằng lời:** Cặp `a = (rating_a, code_a)` đứng trước cặp `b = (rating_b, code_b)` nếu `rating_a > rating_b`; khi `rating_a == rating_b`, shop có `code_a < code_b` (so sánh chuỗi theo thứ tự từ điển) đứng trước.
-- **Mã giả:**
-  ```text
+Ham so sanh _comes_before(a, b):
+- Loi: cap a = (rating_a, code_a) dung truoc b = (rating_b, code_b) neu rating_a > rating_b;
+  neu rating_a == rating_b thi code_a < code_b (so sanh chuoi).
+- Ma gia:
   FUNCTION comes_before(a, b):
       IF a.rating != b.rating:
           RETURN a.rating > b.rating
       RETURN a.code < b.code
-3. Giải thuật update(code, rating) & lý do gỡ trước khi chènCác bước thực hiệnB1. Chuẩn hóa code = normalize(code).B2. Kiểm tra rating có hợp lệ (0 <= rating <= 5, hữu hạn). Nếu sai, trả về "Điểm không hợp lệ: <rating>".B3. Tra old_rating = ratings.get(code). Nếu không có, trả về "Không có shop <code>".B4. Gỡ phần tử cũ (old_rating, code) khỏi board (tìm vị trí và dịch trái các phần tử sau nó).B5. Tạo mục mới entry = (float(rating), code), cập nhật ratings[code] = entry[0].B6. Chèn entry vào đúng vị trí theo kiểu 1 lượt Insertion sort (nới rộng 1 ô, dịch phải các phần tử đứng sau entry theo comes_before, rồi gán vào vị trí tìm được).B7. Trả về "Đã cập nhật <code>: <old_rating> -> <rating> sao".Lưu đồ giải thuật updateflowchart TD
-    A[B1: code = normalize code] --> B{B2: rating hop le 0..5?}
-    B -- Khong --> C[Tra ve Diem khong hop le]
-    B -- Co --> D{B3: code co trong ratings?}
-    D -- Khong --> E[Tra ve Khong co shop code]
-    D -- Co --> F[B4: Go old_rating, code khoi board]
-    F --> G[B5: Cap nhat ratings code = rating]
-    G --> H[B6: Chen entry bang 1 luot Insertion sort]
-    H --> I[B7: Tra ve Da cap nhat]
-Vì sao phải bỏ shop khỏi bảng trước khi chèn lại?Tránh trùng lặp (Bẫy 4): Nếu chèn bản ghi mới mà không gỡ bản ghi cũ, shop sẽ xuất hiện 2 lần và làm sai lệch tổng số shop n.Giữ đúng bất biến khi dịch chuyển: Điểm cũ có thể nằm ở cuối bảng (nhảy lên đầu) hoặc đầu bảng (rơi xuống cuối). Gỡ trước giúp thao tác dịch chuyển chỉ xử lý đúng n - 1 phần tử còn lại, không bị vướng chính phần tử cũ ở giữa khoảng dịch.4. Chạy tay 7 lệnh add của kịch bản#Lệnh addKết quảTrạng thái board sau lệnh (nếu thành công)1add("SL101", 4.6)Đã thêm SL101: 4.6 sao[(4.6, "SL101")]2add("SL102", 4.9)Đã thêm SL102: 4.9 sao[(4.9, "SL102"), (4.6, "SL101")]3add("SL103", 4.6)Đã thêm SL103: 4.6 sao[(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103")]4add("SL1A4", 4.5)Mã không hợp lệ: SL1A4Không đổi5add("SL104", 5.3)Điểm không hợp lệ: 5.3Không đổi6add("SL101", 4.8)Shop đã có: SL101Không đổi7add("SL105", 3.8)Đã thêm SL105: 3.8 sao[(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103"), (3.8, "SL105")]5. Bộ dữ liệu thử (phủ đủ 5 bẫy)BẫyĐầu vàoKết quả mong đợi (tính tay)Kết quả chạy thậtBẫy 1add(" sl10 ", 4.0), rank_of("sl1a4")Mã không hợp lệ: SL10, Không có shop SL1A4KhớpBẫy 2add SL109, SL101, SL105 cùng 4.6Thứ tự: SL101, SL105, SL109KhớpBẫy 3add("SL200", -0.1), update("SL101", 7)Điểm không hợp lệ: -0.1, Điểm không hợp lệ: 7KhớpBẫy 4update("SL105", 4.95) rồi rank_of("SL105")SL105 đứng thứ 1/4, không trùngKhớpBẫy 51.000 shop + 2.000 updateHoàn thành < 3s, bảng đúng thứ tựKhớpBiên toptop(0), top(99)[], toàn bộ bảngKhớp6. Độ phức tạp (theo số shop n)Thao tácThời gian (trung bình / tệ nhất)Bộ nhớ phụLý doadd$O(n)$$O(1)$Tra dict $O(1)$, dịch phải tìm chỗ chèn trên board tối đa $O(n)$update$O(n)$$O(1)$Tra dict $O(1)$, gỡ + dịch chèn lại trên board tối đa $O(n)$top(k)$O(\min(k, n))$$O(k)$Duyệt trực tiếp k phần tử đầu của boardrank_of$O(n)$$O(1)$Quét tuyến tính board để tìm vị trí của codeSo với xếp lại cả bảng bằng Insertion sort sau mỗi update:Xếp lại toàn bộ có chi phí $O(n^2)$ mỗi lần cập nhật; với 1.000 shop và 2.000 lần cập nhật, tổng số phép dịch lớn hơn nhiều.Cách giữ board đã xếp và chỉ 1 lượt chèn tránh quét lại toàn bộ khi điểm ít đổi, đồng thời ratings giúp kiểm tra tồn tại $O(1)$.
+
+3. GIAI THUAT update(code, rating) & LUU DO
+B1. norm_code = normalize(code)
+B2. Neu rating khong hop le -> tra ve "Diem khong hop le: <rating>"
+B3. Neu norm_code khong co trong _ratings -> tra ve "Khong co shop <norm_code>"
+B4. Lay old_rating = _ratings[norm_code], go (old_rating, norm_code) khoi _board (dich trai cac phan tu sau)
+B5. Cap nhat _ratings[norm_code] = float(rating)
+B6. Chen (float(rating), norm_code) vao _board bang 1 luot Insertion sort (noi rong cuoi, dich phai theo _comes_before)
+B7. Tra ve "Da cap nhat <norm_code>: <old_rating> -> <rating> sao"
+
+Luu do (plaintext):
+[Bat dau] -> [B1: chuan hoa code] -> [B2: rating hop le?]
+  --Khong--> [Tra ve Diem khong hop le]
+  --Co-----> [B3: co trong _ratings?]
+               --Khong--> [Tra ve Khong co shop]
+               --Co-----> [B4: go muc cu] -> [B5: doi _ratings] -> [B6: chen 1 luot Insertion sort] -> [B7: tra ve]
+
+Vi sao phai go truoc khi chen lai?
+- Tranh trung lap (Bay 4): shop khong bi xuat hien 2 lan, giu nguyen tong so shop n.
+- Giu bat bien dich chuyen: chi xu ly n - 1 phan tu con lai, khong bi vuong muc cu khi diem nhay tu cuoi len dau hoac nguoc lai.
+
+4. CHAY TAY 7 LENH add CUA KICH BAN
+1. add("SL101", 4.6)   -> Da them SL101: 4.6 sao | [(4.6, "SL101")]
+2. add("SL102", 4.9)   -> Da them SL102: 4.9 sao | [(4.9, "SL102"), (4.6, "SL101")]
+3. add(" sl103 ", 4.6)-> Da them SL103: 4.6 sao | [(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103")]
+4. add("SL1A4", 4.0)   -> Ma khong hop le: SL1A4 | khong doi
+5. add("SL104", 5.3)   -> Diem khong hop le: 5.3 | khong doi
+6. add("SL101", 3.0)   -> Shop da co: SL101 | khong doi
+7. add("SL105", 3.8)   -> Da them SL105: 3.8 sao | [(4.9, "SL102"), (4.6, "SL101"), (4.6, "SL103"), (3.8, "SL105")]
+
+5. BO DU LIEU THU (PHU DU 5 BAY)
+- Bay 1: add(" sl10 ", 4.0) -> ky vong: "Ma khong hop le: SL10" | thuc te: khop
+- Bay 2: add SL109, SL101, SL105 cung 4.6 -> ky vong: SL101, SL105, SL109 | thuc te: khop
+- Bay 3: add("SL200", -0.1), update("SL101", 7) -> ky vong: "Diem khong hop le: ..." | thuc te: khop
+- Bay 4: update("SL105", 4.95) -> ky vong: SL105 dung thu 1/4, khong trung | thuc te: khop
+- Bay 5: 1.000 shop + 2.000 update -> ky vong: < 3s, dung thu tu | thuc te: khop
+
+6. DO PHUC TAP (theo so shop n)
+- add: thoi gian O(n), bo nho phu O(1) (tra dict O(1), dich chen tren _board O(n))
+- update: thoi gian O(n), bo nho phu O(1) (go + dich chen tren _board O(n))
+- top(k): thoi gian O(min(k, n)), bo nho phu O(k)
+- rank_of: thoi gian O(n), bo nho phu O(1)
+So voi xep lai ca bang bang Insertion sort sau moi update (O(n^2) moi lan): giu _board da xep va chen 1 luot giam chi phi quet toan bo bang.
